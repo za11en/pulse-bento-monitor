@@ -480,7 +480,7 @@ class TelemetryCollector(private val context: Context) {
         }
 
         val cycleCount = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            val rawCycles = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CYCLE_COUNT) ?: -1
+            val rawCycles = batteryIntent?.getIntExtra(BatteryManager.EXTRA_CYCLE_COUNT, -1) ?: -1
             if (rawCycles >= 0) rawCycles else null
         } else {
             null
