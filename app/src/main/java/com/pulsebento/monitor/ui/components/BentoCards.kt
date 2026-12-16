@@ -16,10 +16,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AddToHomeScreen
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -40,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.pulsebento.monitor.data.model.MetricType
 import com.pulsebento.monitor.data.model.NetworkUnit
+import com.pulsebento.monitor.data.model.SparklineScaleMode
 import com.pulsebento.monitor.data.model.StatusLevel
 import com.pulsebento.monitor.data.model.TelemetrySnapshot
 import com.pulsebento.monitor.data.model.TempUnit
@@ -251,8 +257,13 @@ fun MetricDetailBottomSheet(
     tempUnit: TempUnit,
     networkUnit: NetworkUnit,
     onDismiss: () -> Unit,
-    onPinWidget: (MetricType) -> Unit,
-    onOpenAlerts: (MetricType) -> Unit
+    onPinWidget: ((MetricType) -> Unit)? = null,
+    onOpenAlerts: ((MetricType) -> Unit)? = null,
+    onOpenApp: (() -> Unit)? = null,
+    onPinAnother: (() -> Unit)? = null,
+    onOpenSystemSettings: (() -> Unit)? = null,
+    systemSettingsLabel: String = "System Settings",
+    sparklineScaleMode: SparklineScaleMode = SparklineScaleMode.AUTO_SCALE
 ) {
     val palette = PulseTheme.colors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -266,9 +277,10 @@ fun MetricDetailBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             when (metricType) {
                 MetricType.CPU -> {
@@ -278,6 +290,9 @@ fun MetricDetailBottomSheet(
                         status = snapshot.cpu.status
                     )
                     DetailRow("Active Cores", "${snapshot.cpu.coreCount} cores")
+                    if (snapshot.cpu.clusterSummary.isNotBlank()) {
+                        DetailRow("Core Clusters", snapshot.cpu.clusterSummary)
+                    }
                     DetailRow(
                         "Current Clock",
                         if (snapshot.cpu.currentFreqMhz > 0) TelemetryFormatters.formatFrequencyMhz(snapshot.cpu.currentFreqMhz) else "SELinux Restricted"
@@ -286,6 +301,16 @@ fun MetricDetailBottomSheet(
                         "Peak Clock",
                         if (snapshot.cpu.maxFreqMhz > 0) TelemetryFormatters.formatFrequencyMhz(snapshot.cpu.maxFreqMhz) else "Unavailable"
                     )
+                    DetailRow(
+                        "Thermal Throttling",
+                        if (snapshot.cpu.isThrottled) "Active (Frequency Capped)" else "None"
+                    )
+                    if (snapshot.cpu.perCoreFreqMhz.isNotEmpty()) {
+                        DetailRow(
+                            "Per-Core MHz",
+                            snapshot.cpu.perCoreFreqMhz.take(8).joinToString(" · ") { "$it" }
+                        )
+                    }
                     val peakHistory = snapshot.cpu.history.maxOrNull() ?: snapshot.cpu.usagePercent
                     DetailRow("20-Sample Peak", TelemetryFormatters.formatPercent(peakHistory))
                 }
@@ -296,9 +321,10 @@ fun MetricDetailBottomSheet(
                         value = TelemetryFormatters.formatPercent(snapshot.ram.usagePercent),
                         status = snapshot.ram.status
                     )
-                    SegmentedCapsuleMeter(
+                    GradientCapsuleBar(
                         progress = snapshot.ram.usagePercent / 100f,
-                        accentColor = PulseSemanticColors.statusColor(snapshot.ram.status)
+                        startColor = PulseSemanticColors.statusNominal,
+                        endColor = PulseSemanticColors.statusColor(snapshot.ram.status)
                     )
                     DetailRow("Used Memory", TelemetryFormatters.formatBytes(snapshot.ram.usedBytes))
                     DetailRow("Available", TelemetryFormatters.formatBytes(snapshot.ram.availableBytes))
@@ -319,15 +345,22 @@ fun MetricDetailBottomSheet(
 
                 MetricType.WIFI -> {
                     SheetHeader(
-                        title = "Wi-Fi Network",
-                        value = if (snapshot.wifi.isConnected) "Connected" else "Offline",
+                        title = "Network & Wi-Fi",
+                        value = if (snapshot.wifi.isConnected) snapshot.wifi.connectionType else "Offline",
                         status = snapshot.wifi.status
                     )
                     DualStreamSparkline(
                         downloadHistory = snapshot.wifi.downloadHistoryMbps,
-                        uploadHistory = snapshot.wifi.uploadHistoryMbps
+                        uploadHistory = snapshot.wifi.uploadHistoryMbps,
+                        scaleMode = sparklineScaleMode
                     )
-                    DetailRow("SSID", snapshot.wifi.ssid)
+                    DetailRow("SSID / Network", snapshot.wifi.ssid)
+                    if (snapshot.wifi.wifiStandard.isNotBlank()) {
+                        DetailRow("Wi-Fi Standard", snapshot.wifi.wifiStandard)
+                    }
+                    if (snapshot.wifi.signalQuality.isNotBlank()) {
+                        DetailRow("Signal Quality", "${snapshot.wifi.signalQuality} (${snapshot.wifi.rssiDbm} dBm)")
+                    }
                     DetailRow(
                         "Download",
                         TelemetryFormatters.formatNetworkSpeed(snapshot.wifi.downloadBytesPerSec, networkUnit)
@@ -336,10 +369,12 @@ fun MetricDetailBottomSheet(
                         "Upload",
                         TelemetryFormatters.formatNetworkSpeed(snapshot.wifi.uploadBytesPerSec, networkUnit)
                     )
-                    DetailRow(
-                        "Link Speed / RSSI",
-                        if (snapshot.wifi.linkSpeedMbps > 0) "${snapshot.wifi.linkSpeedMbps} Mbps · ${snapshot.wifi.rssiDbm} dBm" else "N/A"
-                    )
+                    if (snapshot.wifi.linkSpeedMbps > 0) {
+                        DetailRow("Link Speed", "${snapshot.wifi.linkSpeedMbps} Mbps")
+                    }
+                    if (snapshot.wifi.localIpAddress.isNotBlank()) {
+                        DetailRow("Local IPv4", snapshot.wifi.localIpAddress)
+                    }
                 }
 
                 MetricType.STORAGE -> {
@@ -348,9 +383,10 @@ fun MetricDetailBottomSheet(
                         value = TelemetryFormatters.formatPercent(snapshot.storage.usagePercent),
                         status = snapshot.storage.status
                     )
-                    SegmentedCapsuleMeter(
+                    GradientCapsuleBar(
                         progress = snapshot.storage.usagePercent / 100f,
-                        accentColor = PulseSemanticColors.statusColor(snapshot.storage.status)
+                        startColor = PulseSemanticColors.statusNominal,
+                        endColor = PulseSemanticColors.statusColor(snapshot.storage.status)
                     )
                     DetailRow("Used Space", TelemetryFormatters.formatBytes(snapshot.storage.usedBytes))
                     DetailRow("Free Space", TelemetryFormatters.formatBytes(snapshot.storage.freeBytes))
@@ -364,7 +400,26 @@ fun MetricDetailBottomSheet(
                         status = snapshot.battery.status
                     )
                     DetailRow("State", snapshot.battery.chargeType)
+                    if (snapshot.battery.isCharging) {
+                        DetailRow("Charging Tier", snapshot.battery.chargingTier.label)
+                    }
+                    if (snapshot.battery.peakChargeWatts > 0f) {
+                        DetailRow("Peak Recorded", String.format("%.1f W", snapshot.battery.peakChargeWatts))
+                    }
+                    if (snapshot.battery.cableQualityNote.isNotBlank()) {
+                        DetailRow("Cable / Brick", snapshot.battery.cableQualityNote)
+                    }
                     DetailRow("Health", snapshot.battery.healthLabel)
+                    snapshot.battery.cycleCount?.let { cycles ->
+                        DetailRow("Cycle Count", "$cycles cycles")
+                    }
+                    snapshot.battery.ratePercentPerHour?.let { rate ->
+                        val prefix = if (rate >= 0f) "+" else ""
+                        DetailRow("Charge / Drain Rate", String.format("%s%.1f%%/hr", prefix, rate))
+                    }
+                    snapshot.battery.estimatedRemainingLabel?.let { est ->
+                        DetailRow("Est. Remaining", est)
+                    }
                     DetailRow("Voltage", "${snapshot.battery.voltageMv} mV")
                     DetailRow(
                         "Power Draw",
@@ -378,20 +433,35 @@ fun MetricDetailBottomSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Button(
-                    onClick = { onPinWidget(metricType) },
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = palette.accentPrimary,
-                        contentColor = Color.White
-                    )
-                ) {
-                    Icon(Icons.Rounded.Widgets, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Pin Widget")
+                if (onOpenApp != null) {
+                    Button(
+                        onClick = onOpenApp,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.accentPrimary,
+                            contentColor = Color.White
+                        )
+                    ) {
+                        Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Open App")
+                    }
+                } else if (onPinWidget != null) {
+                    Button(
+                        onClick = { onPinWidget(metricType) },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.accentPrimary,
+                            contentColor = Color.White
+                        )
+                    ) {
+                        Icon(Icons.Rounded.Widgets, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Pin Widget")
+                    }
                 }
 
-                if (metricType != MetricType.WIFI) {
+                if (onOpenAlerts != null && metricType != MetricType.WIFI) {
                     OutlinedButton(
                         onClick = { onOpenAlerts(metricType) },
                         modifier = Modifier.weight(1f),
@@ -400,6 +470,36 @@ fun MetricDetailBottomSheet(
                         Icon(Icons.Rounded.NotificationsActive, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Set Alert", color = palette.textPrimary)
+                    }
+                }
+            }
+
+            if (onPinAnother != null || onOpenSystemSettings != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (onPinAnother != null) {
+                        OutlinedButton(
+                            onClick = onPinAnother,
+                            modifier = Modifier.weight(1f),
+                            border = BorderStroke(1.dp, palette.borderSubtle)
+                        ) {
+                            Icon(Icons.Rounded.AddToHomeScreen, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("+ Pin", color = palette.textPrimary)
+                        }
+                    }
+                    if (onOpenSystemSettings != null) {
+                        OutlinedButton(
+                            onClick = onOpenSystemSettings,
+                            modifier = Modifier.weight(1f),
+                            border = BorderStroke(1.dp, palette.borderSubtle)
+                        ) {
+                            Icon(Icons.Rounded.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(systemSettingsLabel, color = palette.textPrimary)
+                        }
                     }
                 }
             }

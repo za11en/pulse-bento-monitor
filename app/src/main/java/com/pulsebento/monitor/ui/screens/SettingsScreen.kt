@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -19,11 +20,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -33,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +45,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.pulsebento.monitor.data.model.NetworkUnit
+import com.pulsebento.monitor.data.model.SparklineScaleMode
 import com.pulsebento.monitor.data.model.StatusLevel
 import com.pulsebento.monitor.data.model.TempUnit
 import com.pulsebento.monitor.data.model.ThemeMode
@@ -48,6 +54,9 @@ import com.pulsebento.monitor.ui.components.BentoCard
 import com.pulsebento.monitor.ui.components.StatusBadge
 import com.pulsebento.monitor.ui.theme.PulseTheme
 import com.pulsebento.monitor.ui.theme.PulseTypography
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun SettingsScreen(
@@ -56,11 +65,58 @@ fun SettingsScreen(
     onSamplingIntervalChange: (Int) -> Unit,
     onTempUnitChange: (TempUnit) -> Unit,
     onNetworkUnitChange: (NetworkUnit) -> Unit,
+    onSparklineScaleModeChange: (SparklineScaleMode) -> Unit,
+    onExportBackup: suspend () -> String,
+    onImportBackup: suspend (String) -> Boolean,
     modifier: Modifier = Modifier
 ) {
     val palette = PulseTheme.colors
     val context = LocalContext.current
     var permissionRefreshTrigger by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val ok = runCatching {
+                    val json = onExportBackup()
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(json.toByteArray(Charsets.UTF_8))
+                        }
+                    }
+                    true
+                }.getOrDefault(false)
+                Toast.makeText(
+                    context,
+                    if (ok) "Backup exported" else "Failed to export backup",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val ok = runCatching {
+                    val text = withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                    }
+                    if (text.isNullOrBlank()) false else onImportBackup(text)
+                }.getOrDefault(false)
+                Toast.makeText(
+                    context,
+                    if (ok) "Setup restored from backup" else "Invalid backup file",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
 
     val notificationLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -180,6 +236,19 @@ fun SettingsScreen(
                         )
                     }
                 }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(text = "Wi-Fi Sparkline Scale", style = PulseTypography.Subtitle, color = palette.textPrimary)
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SparklineScaleMode.entries.forEach { mode ->
+                        FilterChip(
+                            selected = settings.sparklineScaleMode == mode,
+                            onClick = { onSparklineScaleModeChange(mode) },
+                            label = { Text(mode.label, style = PulseTypography.MicroBadge) }
+                        )
+                    }
+                }
             }
         }
 
@@ -239,6 +308,43 @@ fun SettingsScreen(
                         }
                     }
                 )
+            }
+        }
+
+        // Backup & Restore
+        item {
+            BentoCard(modifier = Modifier.fillMaxWidth()) {
+                Text(text = "BACKUP & RESTORE", style = PulseTypography.CardTitle, color = palette.textSecondary)
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Export or import your global preferences and per-widget layouts as JSON.",
+                    style = PulseTypography.Subtitle,
+                    color = palette.textMuted
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { exportLauncher.launch("pulse-bento-backup.json") },
+                        modifier = Modifier.weight(1f),
+                        border = BorderStroke(1.dp, palette.borderSubtle)
+                    ) {
+                        Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Export JSON", style = PulseTypography.MicroBadge, color = palette.textPrimary)
+                    }
+                    OutlinedButton(
+                        onClick = { importLauncher.launch(arrayOf("application/json", "text/plain")) },
+                        modifier = Modifier.weight(1f),
+                        border = BorderStroke(1.dp, palette.borderSubtle)
+                    ) {
+                        Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Import JSON", style = PulseTypography.MicroBadge, color = palette.textPrimary)
+                    }
+                }
             }
         }
 

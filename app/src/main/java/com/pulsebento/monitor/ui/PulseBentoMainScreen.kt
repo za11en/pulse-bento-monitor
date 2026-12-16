@@ -27,9 +27,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pulsebento.monitor.PulseBentoApp
 import com.pulsebento.monitor.data.alerts.AlertEvaluator
 import com.pulsebento.monitor.data.model.MetricType
-import com.pulsebento.monitor.data.model.TelemetrySnapshot
 import com.pulsebento.monitor.data.model.WidgetType
 import com.pulsebento.monitor.data.preferences.AppPreferences
+import com.pulsebento.monitor.data.preferences.SettingsBackupManager
 import com.pulsebento.monitor.data.preferences.UserSettings
 import com.pulsebento.monitor.data.telemetry.TelemetryCollector
 import com.pulsebento.monitor.ui.screens.AlertsScreen
@@ -129,6 +129,7 @@ fun PulseBentoMainScreen(
                     isLive = isLive,
                     tempUnit = settings.tempUnit,
                     networkUnit = settings.networkUnit,
+                    sparklineScaleMode = settings.sparklineScaleMode,
                     selectedMetric = selectedMetric,
                     onToggleLive = { isLive = !isLive },
                     onSelectMetric = { selectedMetric = it },
@@ -147,6 +148,12 @@ fun PulseBentoMainScreen(
                     snapshot = snapshot,
                     settings = settings,
                     initialWidgetType = studioWidgetType,
+                    onApplyStylePreset = { preset ->
+                        scope.launch {
+                            preferences.applyStylePreset(preset)
+                            updateAllPulseWidgets(context)
+                        }
+                    },
                     onThemeModeChange = { mode ->
                         scope.launch {
                             preferences.setThemeMode(mode)
@@ -162,6 +169,68 @@ fun PulseBentoMainScreen(
                     onCornerStyleChange = { style ->
                         scope.launch {
                             preferences.setCornerStyle(style)
+                            updateAllPulseWidgets(context)
+                        }
+                    },
+                    onBackgroundStyleChange = { bg ->
+                        scope.launch {
+                            preferences.setBackgroundStyle(bg)
+                            updateAllPulseWidgets(context)
+                        }
+                    },
+                    onBorderWidthChange = { widthDp ->
+                        scope.launch {
+                            preferences.setBorderWidthDp(widthDp)
+                            updateAllPulseWidgets(context)
+                        }
+                    },
+                    onSparklineScaleModeChange = { mode ->
+                        scope.launch {
+                            preferences.setSparklineScaleMode(mode)
+                            updateAllPulseWidgets(context)
+                        }
+                    },
+                    onIndicatorStyleChange = { style ->
+                        scope.launch {
+                            preferences.setIndicatorStyle(style)
+                            updateAllPulseWidgets(context)
+                        }
+                    },
+                    onColorModeChange = { mode ->
+                        scope.launch {
+                            preferences.setWidgetColorMode(mode)
+                            updateAllPulseWidgets(context)
+                        }
+                    },
+                    onAccentPresetChange = { preset ->
+                        scope.launch {
+                            preferences.setAccentPreset(preset)
+                            updateAllPulseWidgets(context)
+                        }
+                    },
+                    onCombinedPresetChange = { preset ->
+                        scope.launch {
+                            preferences.setCombinedPreset(preset)
+                            updateAllPulseWidgets(context)
+                        }
+                    },
+                    onLayoutOrientationChange = { orientation ->
+                        scope.launch {
+                            preferences.setLayoutOrientation(orientation)
+                            updateAllPulseWidgets(context)
+                        }
+                    },
+                    onToggleExtraFlag = { key, enabled ->
+                        scope.launch {
+                            when (key) {
+                                "cpu_freq" -> preferences.setShowCpuFreq(enabled)
+                                "cpu_cores" -> preferences.setShowCpuCores(enabled)
+                                "ram_gb" -> preferences.setShowRamGb(enabled)
+                                "wifi_ssid" -> preferences.setShowWifiSsid(enabled)
+                                "wifi_link" -> preferences.setShowWifiLinkSpeed(enabled)
+                                "bat_watt" -> preferences.setShowBatteryWattage(enabled)
+                                "storage_gb" -> preferences.setShowStorageGb(enabled)
+                            }
                             updateAllPulseWidgets(context)
                         }
                     },
@@ -204,6 +273,25 @@ fun PulseBentoMainScreen(
                             preferences.setNetworkUnit(unit)
                             updateAllPulseWidgets(context)
                         }
+                    },
+                    onSparklineScaleModeChange = { mode ->
+                        scope.launch {
+                            preferences.setSparklineScaleMode(mode)
+                            updateAllPulseWidgets(context)
+                        }
+                    },
+                    onExportBackup = {
+                        val current = preferences.currentSettings()
+                        val widgets = preferences.getAllWidgetConfigs()
+                        SettingsBackupManager.exportToJson(current, widgets)
+                    },
+                    onImportBackup = { json ->
+                        runCatching {
+                            val payload = SettingsBackupManager.importFromJson(json)
+                            preferences.restoreBackup(payload.settings, payload.widgetConfigs)
+                            updateAllPulseWidgets(context)
+                            true
+                        }.getOrDefault(false)
                     },
                     modifier = contentModifier
                 )

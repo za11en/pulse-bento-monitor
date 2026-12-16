@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Pulse Bento</string>
+    <string name="app_name">PulseGrid</string>
     <string name="widget_cpu_label">Pulse CPU</string>
     <string name="widget_ram_label">Pulse RAM</string>
     <string name="widget_temp_label">Pulse Temp</string>
     <string name="widget_wifi_label">Pulse Wi-Fi</string>
     <string name="widget_storage_label">Pulse Storage</string>
     <string name="widget_battery_label">Pulse Battery</string>
-    <string name="widget_bento_label">Pulse Bento Dashboard</string>
+    <string name="widget_bento_label">PulseGrid Dashboard</string>
     <string name="widget_cpu_desc">Live CPU load arc gauge and clock frequency</string>
     <string name="widget_ram_desc">Memory usage segmented capsule meter</string>
     <string name="widget_temp_desc">Thermal spectrum bar and device temperature</string>
     <string name="widget_wifi_desc">Dual-stream Wi-Fi download and upload sparkline</string>
     <string name="widget_storage_desc">Internal storage capacity and free space</string>
     <string name="widget_battery_desc">Battery level, charging status, and wattage</string>
-    <string name="widget_bento_desc">All-in-one Pulse Bento system telemetry dashboard</string>
+    <string name="widget_bento_desc">All-in-one PulseGrid system telemetry dashboard</string>
 </resources>

@@ -13,14 +13,10 @@ class BentoDashboardWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Responsive(GlanceSizes.BENTO_SET)
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val data = loadWidgetData(context)
+        val data = loadWidgetData(context, id)
         provideContent {
             GlanceTheme {
-                PulseGlanceWidgetContent(
-                    context = context,
-                    widgetType = WidgetType.BENTO,
-                    data = data
-                )
+                PulseGlanceWidgetContent(context = context, widgetType = WidgetType.BENTO, data = data)
             }
         }
     }

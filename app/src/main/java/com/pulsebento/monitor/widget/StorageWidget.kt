@@ -13,14 +13,10 @@ class StorageWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Responsive(GlanceSizes.SINGLE_METRIC_SET)
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val data = loadWidgetData(context)
+        val data = loadWidgetData(context, id)
         provideContent {
             GlanceTheme {
-                PulseGlanceWidgetContent(
-                    context = context,
-                    widgetType = WidgetType.STORAGE,
-                    data = data
-                )
+                PulseGlanceWidgetContent(context = context, widgetType = WidgetType.STORAGE, data = data)
             }
         }
     }

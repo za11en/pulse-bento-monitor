@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.pulsebento.monitor.data.model.MetricType
 import com.pulsebento.monitor.data.model.NetworkUnit
+import com.pulsebento.monitor.data.model.SparklineScaleMode
 import com.pulsebento.monitor.data.model.TelemetrySnapshot
 import com.pulsebento.monitor.data.model.TempUnit
 import com.pulsebento.monitor.data.telemetry.TelemetryFormatters
@@ -48,6 +49,7 @@ fun MonitorScreen(
     isLive: Boolean,
     tempUnit: TempUnit,
     networkUnit: NetworkUnit,
+    sparklineScaleMode: SparklineScaleMode = SparklineScaleMode.AUTO_SCALE,
     selectedMetric: MetricType?,
     onToggleLive: () -> Unit,
     onSelectMetric: (MetricType?) -> Unit,
@@ -73,7 +75,7 @@ fun MonitorScreen(
             ) {
                 Column {
                     Text(
-                        text = "Pulse Bento",
+                        text = "PulseGrid",
                         style = PulseTypography.ScreenTitle,
                         color = palette.textPrimary
                     )
@@ -199,10 +201,12 @@ fun MonitorScreen(
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = if (snapshot.battery.wattageWatts > 0f) {
-                            "${snapshot.battery.chargeType} · ${String.format("%.1fW", snapshot.battery.wattageWatts)}"
-                        } else {
-                            snapshot.battery.chargeType
+                        text = when {
+                            snapshot.battery.isCharging && snapshot.battery.wattageWatts > 0f ->
+                                "${snapshot.battery.chargingTier.label} · ${String.format("%.1fW", snapshot.battery.wattageWatts)}"
+                            snapshot.battery.isCharging ->
+                                "${snapshot.battery.chargeType} · ${snapshot.battery.chargingTier.label}"
+                            else -> snapshot.battery.chargeType
                         },
                         style = PulseTypography.Subtitle,
                         color = palette.textMuted
@@ -240,7 +244,8 @@ fun MonitorScreen(
                 Spacer(modifier = Modifier.height(10.dp))
                 DualStreamSparkline(
                     downloadHistory = snapshot.wifi.downloadHistoryMbps,
-                    uploadHistory = snapshot.wifi.uploadHistoryMbps
+                    uploadHistory = snapshot.wifi.uploadHistoryMbps,
+                    scaleMode = sparklineScaleMode
                 )
                 Spacer(modifier = Modifier.height(10.dp))
 
@@ -415,6 +420,7 @@ fun MonitorScreen(
             snapshot = snapshot,
             tempUnit = tempUnit,
             networkUnit = networkUnit,
+            sparklineScaleMode = sparklineScaleMode,
             onDismiss = { onSelectMetric(null) },
             onPinWidget = { metric ->
                 onSelectMetric(null)

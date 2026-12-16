@@ -9,7 +9,11 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
+import com.pulsebento.monitor.data.model.SparklineScaleMode
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.max
+import kotlin.math.sin
 
 object TelemetryChartRenderer {
 
@@ -22,6 +26,7 @@ object TelemetryChartRenderer {
         progress: Float,
         accentColorInt: Int,
         trackColorInt: Int,
+        secondaryColorInt: Int? = null,
         sizeDp: Float = 84f,
         strokeDp: Float = 8f
     ): Bitmap {
@@ -61,9 +66,142 @@ object TelemetryChartRenderer {
                 style = Paint.Style.STROKE
                 strokeWidth = strokePx
                 strokeCap = Paint.Cap.ROUND
-                color = accentColorInt
+                if (secondaryColorInt != null) {
+                    shader = LinearGradient(
+                        0f, 0f, px.toFloat(), px.toFloat(),
+                        accentColorInt, secondaryColorInt,
+                        Shader.TileMode.CLAMP
+                    )
+                } else {
+                    color = accentColorInt
+                }
             }
             canvas.drawArc(rect, 150f, sweep, false, activePaint)
+        }
+        return bitmap
+    }
+
+    fun renderHalfCircleGauge(
+        context: Context,
+        progress: Float,
+        accentColorInt: Int,
+        trackColorInt: Int,
+        secondaryColorInt: Int? = null,
+        widthDp: Float = 104f,
+        strokeDp: Float = 8f
+    ): Bitmap {
+        val widthPx = dpToPx(context, widthDp).toInt().coerceAtLeast(48)
+        val strokePx = dpToPx(context, strokeDp)
+        val inset = strokePx * 0.85f + dpToPx(context, 1f)
+        val arcDiameter = (widthPx - inset * 2f).coerceAtLeast(16f)
+        val heightPx = (inset + arcDiameter / 2f + strokePx * 0.7f).toInt().coerceAtLeast(28)
+
+        val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+
+        val rect = RectF(inset, inset, inset + arcDiameter, inset + arcDiameter)
+        val centerX = widthPx / 2f
+        val centerY = inset + arcDiameter / 2f
+        val radius = arcDiameter / 2f
+
+        // Tick marks
+        val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = dpToPx(context, 1.3f)
+            strokeCap = Paint.Cap.ROUND
+            color = trackColorInt
+        }
+        val tickCount = 9
+        for (i in 0..tickCount) {
+            val angleDeg = 180.0 + (180.0 / tickCount) * i
+            val rad = angleDeg * PI / 180.0
+            val rOuter = radius - strokePx * 0.72f
+            val rInner = rOuter - dpToPx(context, 3.5f)
+            canvas.drawLine(
+                centerX + (rInner * cos(rad)).toFloat(),
+                centerY + (rInner * sin(rad)).toFloat(),
+                centerX + (rOuter * cos(rad)).toFloat(),
+                centerY + (rOuter * sin(rad)).toFloat(),
+                tickPaint
+            )
+        }
+
+        val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = strokePx
+            strokeCap = Paint.Cap.ROUND
+            color = trackColorInt
+        }
+        canvas.drawArc(rect, 180f, 180f, false, trackPaint)
+
+        val sweep = 180f * progress.coerceIn(0f, 1f)
+        if (sweep > 0.5f) {
+            val glowColor = Color.argb(
+                56,
+                Color.red(accentColorInt),
+                Color.green(accentColorInt),
+                Color.blue(accentColorInt)
+            )
+            val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = strokePx * 1.65f
+                strokeCap = Paint.Cap.ROUND
+                color = glowColor
+            }
+            canvas.drawArc(rect, 180f, sweep, false, glowPaint)
+
+            val activePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = strokePx
+                strokeCap = Paint.Cap.ROUND
+                if (secondaryColorInt != null) {
+                    shader = LinearGradient(
+                        inset, 0f, widthPx - inset, 0f,
+                        accentColorInt, secondaryColorInt,
+                        Shader.TileMode.CLAMP
+                    )
+                } else {
+                    color = accentColorInt
+                }
+            }
+            canvas.drawArc(rect, 180f, sweep, false, activePaint)
+        }
+        return bitmap
+    }
+
+    fun renderGradientBar(
+        context: Context,
+        progress: Float,
+        startColorInt: Int,
+        endColorInt: Int,
+        trackColorInt: Int,
+        widthDp: Float = 180f,
+        heightDp: Float = 12f
+    ): Bitmap {
+        val widthPx = dpToPx(context, widthDp).toInt().coerceAtLeast(48)
+        val heightPx = dpToPx(context, heightDp).toInt().coerceAtLeast(8)
+        val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+
+        val radius = heightPx / 2f
+        val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = trackColorInt
+        }
+        canvas.drawRoundRect(RectF(0f, 0f, widthPx.toFloat(), heightPx.toFloat()), radius, radius, trackPaint)
+
+        val clamped = progress.coerceIn(0f, 1f)
+        if (clamped > 0.01f) {
+            val fillWidth = (widthPx * clamped).coerceAtLeast(heightPx.toFloat()).coerceAtMost(widthPx.toFloat())
+            val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.FILL
+                shader = LinearGradient(
+                    0f, 0f, widthPx.toFloat(), 0f,
+                    startColorInt, endColorInt,
+                    Shader.TileMode.CLAMP
+                )
+            }
+            canvas.drawRoundRect(RectF(0f, 0f, fillWidth, heightPx.toFloat()), radius, radius, fillPaint)
         }
         return bitmap
     }
@@ -73,6 +211,7 @@ object TelemetryChartRenderer {
         progress: Float,
         accentColorInt: Int,
         trackColorInt: Int,
+        secondaryColorInt: Int? = null,
         widthDp: Float = 180f,
         heightDp: Float = 14f,
         segmentCount: Int = 10
@@ -93,7 +232,15 @@ object TelemetryChartRenderer {
         }
         val activePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
-            color = accentColorInt
+            if (secondaryColorInt != null) {
+                shader = LinearGradient(
+                    0f, 0f, widthPx.toFloat(), 0f,
+                    accentColorInt, secondaryColorInt,
+                    Shader.TileMode.CLAMP
+                )
+            } else {
+                color = accentColorInt
+            }
         }
 
         for (i in 0 until segmentCount) {
@@ -118,7 +265,8 @@ object TelemetryChartRenderer {
         downloadColorInt: Int = 0xFF38BDF8.toInt(),
         uploadColorInt: Int = 0xFFA78BFA.toInt(),
         widthDp: Float = 220f,
-        heightDp: Float = 56f
+        heightDp: Float = 56f,
+        scaleMode: SparklineScaleMode = SparklineScaleMode.AUTO_SCALE
     ): Bitmap {
         val widthPx = dpToPx(context, widthDp).toInt().coerceAtLeast(48)
         val heightPx = dpToPx(context, heightDp).toInt().coerceAtLeast(28)
@@ -135,10 +283,11 @@ object TelemetryChartRenderer {
         }
         canvas.drawLine(0f, centerY, widthPx.toFloat(), centerY, dividerPaint)
 
-        val maxSample = max(
-            1f,
-            max(downloadHistory.maxOrNull() ?: 1f, uploadHistory.maxOrNull() ?: 1f)
-        )
+        val maxSample = if (scaleMode == SparklineScaleMode.FIXED_100) {
+            100f
+        } else {
+            max(1f, max(downloadHistory.maxOrNull() ?: 1f, uploadHistory.maxOrNull() ?: 1f))
+        }
 
         drawCurveOnCanvas(
             context = context,

@@ -1,4 +1,4 @@
-# Pulse Bento Monitor
+# PulseGrid
 
 A 100% local, zero-ad Android system telemetry monitor and home-screen widget suite built with Kotlin, Jetpack Compose, Material 3, and Jetpack Glance.
 
